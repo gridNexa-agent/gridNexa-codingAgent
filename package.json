@@ -16,7 +16,14 @@
     "dev:all": "vercel dev --local",
     "dev:web": "next dev apps/web",
     "build:web": "next build apps/web",
-    "typecheck:web": "tsc --project apps/web/tsconfig.json --noEmit"
+    "typecheck:web": "tsc --project apps/web/tsconfig.json --noEmit",
+    "db:up": "supabase start",
+    "db:down": "supabase stop",
+    "db:status": "supabase status",
+    "db:env": "supabase status -o env",
+    "db:reset": "supabase db reset",
+    "db:logs": "docker logs -f supabase_db_gridnexa-codingagent",
+    "db:psql": "docker exec -it supabase_db_gridnexa-codingagent psql -U postgres -d postgres"
   },
   "dependencies": {
     "@shadcn/react": "0.3.1",
@@ -28,7 +35,7 @@
     "@streamdown/math": "1.0.2",
     "@streamdown/mermaid": "1.0.2",
     "@tailwindcss/postcss": "4.3.0",
-    "@vercel/connect": "2.7.0",
+    "@vercel/connect": ">=0.6.0",
     "@vercel/sandbox": "^5.0.0",
     "ai": "^7.0.172",
     "class-variance-authority": "0.7.1",
@@ -37,6 +44,7 @@
     "lucide-react": "1.16.0",
     "nanoid": "5.1.11",
     "next": "16.4.6",
+    "postgres": "^3.4.7",
     "radix-ui": "1.4.3",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -53,7 +61,9 @@
     "@types/react": "19.2.15",
     "@types/react-dom": "19.2.3",
     "just-bash": "^3.6.1",
-    "typescript": "6.0.3"
+    "supabase": "^3.4.0",
+    "typescript": "6.0.3",
+    "vercel": "^68.0.0"
   },
   "engines": {
     "node": "26.x"

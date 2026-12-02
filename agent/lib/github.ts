@@ -4,7 +4,7 @@ import type { VercelSandboxSession } from "eve/sandbox/vercel";
 
 /** Vercel Connect GitHub connector shared by the channel and the `git__gh` tool. */
 export const GITHUB_CONNECTOR =
-  process.env.GITHUB_CONNECTOR || "github/coding-agent";
+  process.env.GITHUB_CONNECTOR || "github/gridnexa-codingagent";
 
 /**
  * Installs one repository-scoped credential lease for a `gh` command, then

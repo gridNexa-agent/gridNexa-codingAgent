@@ -1,6 +1,8 @@
 node_modules
 .env*
 !.env.example
+!.env.local.example
+!.env.prod.example
 .eve
 .vercel
 .next
@@ -9,3 +11,5 @@ node_modules
 dist
 .DS_Store
 *.tsbuildinfo
+supabase/.temp
+supabase/.branches

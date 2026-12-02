@@ -119,8 +119,12 @@ export function WorkspacePanel({
   readonly sessionId?: string;
 }) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("preview");
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => new Set([""]));
+  // Only user intent lives in state. Selection / folder open state are derived from `files`
+  // during render: `files` changes on every streamed token, and syncing it via
+  // effect + setState makes each (sync-lane) store update schedule another update, so a burst
+  // of stream events trips React's "Maximum update depth exceeded".
+  const [pickedFile, setPickedFile] = useState<string | null>(null);
+  const [collapsedDirs, setCollapsedDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [iframeKey, setIframeKey] = useState(0);
@@ -128,7 +132,19 @@ export function WorkspacePanel({
   const previousFilesSignatureRef = useRef<string>("");
 
   const tree = useMemo(() => buildFileTree([...files]), [files]);
-  const selected = files.find((file) => file.path === selectedFile);
+  const selected =
+    files.find((file) => file.path === pickedFile) ??
+    files.find((file) => file.path.endsWith("App.jsx") || file.path.endsWith("App.tsx")) ??
+    files[0];
+  const selectedFile = selected?.path ?? null;
+
+  // Jump to the Code tab once when the AI starts producing files (edge-triggered, not per token).
+  const isGenerating = files.some((file) => !file.completed);
+  const [wasGenerating, setWasGenerating] = useState(false);
+  if (isGenerating !== wasGenerating) {
+    setWasGenerating(isGenerating);
+    if (isGenerating) setActiveTab("generation");
+  }
 
   // Soft-reload iframe when generated/edited files change so HMR misses still show up.
   useEffect(() => {
@@ -145,28 +161,6 @@ export function WorkspacePanel({
     }
     previousFilesSignatureRef.current = signature;
   }, [files, sandboxData?.url]);
-
-  useEffect(() => {
-    if (files.length === 0) {
-      setSelectedFile(null);
-      return;
-    }
-    setSelectedFile((current) => {
-      if (current && files.some((file) => file.path === current)) return current;
-      return (
-        files.find((file) => file.path.endsWith("App.jsx") || file.path.endsWith("App.tsx"))?.path ??
-        files[0]?.path ??
-        null
-      );
-    });
-    setExpandedDirs(
-      new Set(["", ...files.map((file) => file.path.split("/").slice(0, -1).join("/")).filter(Boolean)]),
-    );
-    // When AI starts producing files, prefer Code tab like open-lovable generation view.
-    if (files.some((file) => !file.completed)) {
-      setActiveTab("generation");
-    }
-  }, [files]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -279,14 +273,14 @@ export function WorkspacePanel({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2 text-xs">
               {tree.map(({ dir, files: dirFiles }) => {
-                const open = expandedDirs.has(dir);
+                const open = !collapsedDirs.has(dir);
                 return (
                   <div key={dir || "__root"} className="mb-1">
                     {dir ? (
                       <button
                         className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-muted-foreground hover:bg-muted"
                         onClick={() =>
-                          setExpandedDirs((current) => {
+                          setCollapsedDirs((current) => {
                             const next = new Set(current);
                             if (next.has(dir)) next.delete(dir);
                             else next.add(dir);
@@ -310,7 +304,7 @@ export function WorkspacePanel({
                               selectedFile === file.path && "bg-primary/10 font-medium",
                             )}
                             key={file.path}
-                            onClick={() => setSelectedFile(file.path)}
+                            onClick={() => setPickedFile(file.path)}
                             type="button"
                           >
                             {fileIcon(name)}
