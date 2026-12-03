@@ -51,6 +51,22 @@ pnpm build:web
 
 页面使用官方聊天组件，支持新建会话、发送消息、展示流式回复、停止任务及恢复会话 URL。`apps/web/next.config.ts` 使用 `eve/next` 的 `withEve` 接入项目根 Agent；浏览器通过同源 `/eve/v1/*` 请求 Agent，而不是直接请求模型供应商。
 
+### Workflow 观测
+
+本地有两套独立的 Workflow 数据，观测面板一次只能看一套。先启动 `pnpm dev:web`，再另开终端执行：
+
+```bash
+pnpm workflow:web
+pnpm workflow:agent
+```
+
+| 命令 | 面板 | 数据目录 | 能看到的 run |
+| --- | --- | --- | --- |
+| `pnpm workflow:web` | http://localhost:3457 | `apps/web/.next/workflow-data` | `bootstrapProject`、`provisionProject`、`syncTurn` |
+| `pnpm workflow:agent` | http://localhost:3456 | `.eve/.workflow-data` | `workflowEntry`、`sessionTimeoutWorkflow` |
+
+`pnpm workflow:web` 对应线上 Vercel Workflows 里由 hook 触发的那组。`agent/hooks/turn-sync.ts` 在每轮结束时 POST 到 `TURN_SYNC_URL`（本地是 `http://localhost:3000/api/internal/workflows/sync-turn`），该地址只接受带 `x-internal-secret` 的 POST，浏览器直接打开会得到 405 或 401。用 Ctrl+C 停止对应终端即可关闭面板；端口被占用时先停掉旧进程。
+
 ### 模型凭据与访问控制
 
 页面能打开不代表模型凭据已验证。当前 `deepseek/deepseek-v4-flash` 仍通过 AI Gateway 调用。需要使用环境变量时，可将根目录 `.env.example` 复制为 `apps/web/.env.local`，在本机填入有效的 `AI_GATEWAY_API_KEY`，然后重启 Web 开发服务；不要把密钥填到聊天框或带 `NEXT_PUBLIC_` 前缀的变量中。终端 `/login` 的密钥库登录记录不能单独作为该 Web 进程已经拿到可用凭据的证据。

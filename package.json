@@ -23,7 +23,9 @@
     "db:env": "supabase status -o env",
     "db:reset": "supabase db reset",
     "db:logs": "docker logs -f supabase_db_gridnexa-codingagent",
-    "db:psql": "docker exec -it supabase_db_gridnexa-codingagent psql -U postgres -d postgres"
+    "db:psql": "docker exec -it supabase_db_gridnexa-codingagent psql -U postgres -d postgres",
+    "workflow:web": "WORKFLOW_LOCAL_DATA_DIR=apps/web/.next/workflow-data workflow inspect runs --web --webPort 3457",
+    "workflow:agent": "WORKFLOW_LOCAL_DATA_DIR=.eve/.workflow-data workflow inspect runs --web --webPort 3456"
   },
   "dependencies": {
     "@shadcn/react": "0.3.1",
