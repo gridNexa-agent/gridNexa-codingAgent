@@ -17,6 +17,8 @@ function createSql(): Sql {
     username: config.user,
     password: config.password,
     ssl: config.ssl ? "require" : false,
+    // Supabase's transaction pooler (port 6543) does not support prepared statements.
+    prepare: false,
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,
