@@ -8,7 +8,7 @@ const ONLINE_MODEL = "deepseek/deepseek-v4-flash";
 // Note: reflection/beam-contributor is free in exchange for Reflection using prompts/outputs
 // for training, so don't paste secrets or private code while debugging locally.
 // Other free options: recursive/flint-v1.0, nvidia/nemotron-3.5-lightning-free.
-const LOCAL_MODEL = "reflection/beam-contributor";
+const LOCAL_MODEL = "deepseek/deepseek-v4-flash";
 
 // `AGENT_MODEL` overrides either side (e.g. AGENT_MODEL=deepseek/deepseek-v4-flash locally
 // once you have gateway credits).

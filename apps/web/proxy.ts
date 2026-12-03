@@ -12,3 +12,9 @@ export function proxy(request: NextRequest) {
   }
   return NextResponse.next();
 }
+
+export const config = {
+  // Workflow SDK's internal routes must bypass the proxy, otherwise local-world
+  // queue delivery fails with "detached ArrayBuffer".
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|\\.well-known/workflow/).*)"],
+};
