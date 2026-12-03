@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { extractGenerationFiles } from "@/lib/workspace/extract-generation-files";
 import type { SandboxData } from "@/lib/workspace/types";
 import { AgentMessage } from "./agent-message";
+import { ChatHistory } from "./chat-history";
 import { WEB_CHAT_AGENT } from "@/app/eve-agent";
 
 const DEFAULT_AGENT_NAME = "eve-agent";
@@ -196,6 +197,7 @@ export function AgentChat({
 
   return (
     <main className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <ChatHistory activeSessionId={activeSessionId} busy={isBusy} />
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col overflow-hidden",

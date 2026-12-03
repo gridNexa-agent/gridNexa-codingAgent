@@ -1,5 +1,7 @@
-import { eveChannel } from "eve/channels/eve";
+import { defaultEveAuth, eveChannel } from "eve/channels/eve";
 import { localDev, none, vercelOidc } from "eve/channels/auth";
+
+import { chatTitleFrom } from "../lib/chat-title";
 
 export default eveChannel({
   auth: [
@@ -10,4 +12,9 @@ export default eveChannel({
     // Public demo: anyone can call the agent in production.
     none(),
   ],
+  // `title` names the workflow run when this message creates the session. It is an input to eve,
+  // not something to read back: the history list is written by agent/hooks/chat-session.ts.
+  onMessage(ctx, message) {
+    return { auth: defaultEveAuth(ctx), title: chatTitleFrom(message) || undefined };
+  },
 });
