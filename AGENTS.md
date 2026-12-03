@@ -58,6 +58,20 @@ eve deploy --non-interactive --yes [--project <name-or-id>]
 
 A setup may report `eve link` as a prerequisite; run it, then retry the continuation. When a completed setup event has `deploymentRequired: true`, run the `next` command it reports.
 
+## Environments and database
+
+There are two environments. Do not mix them up.
+
+- **Production (Vercel):** the app is deployed to Vercel with its built-in Supabase database. Connection settings come from Vercel project environment variables (for example `POSTGRES_URL_NON_POOLING`, the direct connection, and `POSTGRES_URL`, the pooled one). Read them with `vercel env pull <file> --environment=production --yes`, use the file, and delete it right away. Never print these values or commit them.
+- **Local:** `pnpm dev:web` and `pnpm dev` use the local Supabase stack in Docker. Its database container is `supabase_db_gridnexa-codingagent`, and `DB_*` in `.env.local` and `apps/web/.env.local` point at it. `pnpm db:up` / `pnpm db:down` start and stop the stack; `pnpm db:psql` opens a shell in the container.
+
+Schema lives in `supabase/migrations/*.sql`, named `<timestamp>_<name>.sql`. Nothing in the repo applies them automatically. Apply each new file to both databases yourself, in timestamp order.
+
+- **Local:** `docker exec -i supabase_db_gridnexa-codingagent psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/<file>.sql`. Do not run `pnpm db:reset` unless the user asks for it: it drops local data and replays every migration.
+- **Production:** check first. The `supabase_migrations.schema_migrations` table on production lists applied versions; a file whose version is already there has been applied. Before changing production, confirm with the user. Apply new files with the direct connection string from Vercel (not the pooled one), in one transaction, and keep the pulled env file out of the repo and out of output.
+
+The `supabase` CLI is not installed in this environment, so use `psql` (through the local container, or a host-installed client) as above.
+
 ## Validate the change
 
 Run the validation the task requests. When it does not establish the behavior you changed, run the narrowest relevant check.
