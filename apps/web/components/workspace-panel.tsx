@@ -8,6 +8,7 @@ import {
   FileCodeIcon,
   FileIcon,
   FolderIcon,
+  GitBranchIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
   SquareIcon,
@@ -15,6 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CodeBlock } from "@/components/ai-elements/code-block";
+import { GitLogPanel } from "@/components/git-log-panel";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -300,6 +302,9 @@ export function WorkspacePanel({
   }, [sandboxData?.url, iframeKey]);
 
   const renderMainContent = () => {
+    if (activeTab === "git") {
+      return <GitLogPanel sessionId={sessionId} />;
+    }
     if (activeTab === "generation") {
       if (files.length === 0) {
         return (
@@ -479,6 +484,19 @@ export function WorkspacePanel({
             >
               <EyeIcon className="size-3.5" />
               View
+            </button>
+            <button
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-all",
+                activeTab === "git"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => setActiveTab("git")}
+              type="button"
+            >
+              <GitBranchIcon className="size-3.5" />
+              Git
             </button>
           </div>
 

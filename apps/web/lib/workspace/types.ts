@@ -9,4 +9,4 @@ export type SandboxData = {
   url: string;
 };
 
-export type WorkspaceTab = "generation" | "preview";
+export type WorkspaceTab = "generation" | "preview" | "git";
