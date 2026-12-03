@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { stopSessionVite } from "@/lib/sandbox/session-preview";
+import { stopSessionPreview } from "@/lib/sandbox/session-preview";
 
 export const runtime = "nodejs";
 
 /**
- * Stops only the Vite preview process. Never deletes the Eve session sandbox —
+ * Stops only the preview (dev server / static target). Never deletes the Eve session sandbox —
  * that would wipe the agent's workspace.
  */
 export async function POST(request: Request) {
@@ -21,6 +21,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
   }
 
-  await stopSessionVite(sessionId);
+  await stopSessionPreview(sessionId);
   return NextResponse.json({ success: true, stoppedViteOnly: true, sessionId });
 }

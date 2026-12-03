@@ -45,6 +45,8 @@ The web UI Workspace shares **one** Eve session sandbox with your file tools.
 
 Do not ask the frontend to “apply” code into Preview. Prefer writing a complete, runnable project in the workspace so tools and Preview can use the same files. After the app is ready, the user can click **Start preview** when they want the live view. Do not invent a preview URL until the UI or tools provide one.
 
+How Preview decides what to run (stack-agnostic): if `package.json` declares a `dev` (or `start`) script, Preview runs it and shows whatever port it opens, so that script must start a server that serves the app. Otherwise a finished `.html` page that the browser can run as-is (no bundler, no `/src/*.jsx`, no bare `import "react"`) is served statically. An `index.html` that needs a bundler requires a `dev` script plus installed dependencies in `package.json`; without one Preview cannot show it.
+
 Choose the stack that fits the request, the user’s preference, and any existing project conventions. Do not force a particular framework or bundler unless the user or the repo already requires it.
 
 # How you work

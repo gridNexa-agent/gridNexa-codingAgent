@@ -93,7 +93,8 @@ export function AgentChat({
 
   const isBusy = agent.status === "busy";
   // Code panel: React state from write_file + edit_file tool inputs (not a live FS listing).
-  // Preview iframe points at the same Eve session sandbox, so tool writes update via Vite HMR.
+  // Preview iframe points at the same Eve session sandbox; the workspace panel reloads it when
+  // the turn ends (HMR is only a bonus).
   const generationFiles = useMemo(
     () => extractGenerationFiles(agent.view),
     [agent.view],
@@ -274,6 +275,7 @@ export function AgentChat({
           onSandboxData={handleSandboxData}
           sandboxData={sandboxData}
           sessionId={activeSessionId}
+          turnBusy={isBusy}
         />
       ) : null}
     </main>

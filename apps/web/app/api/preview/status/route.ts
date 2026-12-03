@@ -13,9 +13,11 @@ export async function GET(request: Request) {
   const live = await readSessionPreviewStatus(sessionId);
   return NextResponse.json({
     active: live.active,
+    enabled: live.enabled,
     sandboxId: live.sandboxId,
     url: live.url,
     appRoot: live.appRoot ?? null,
+    mode: live.mode ?? null,
     sessionId,
     provider: "vercel",
   });

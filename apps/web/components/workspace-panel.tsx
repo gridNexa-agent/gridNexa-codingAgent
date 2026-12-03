@@ -111,12 +111,15 @@ export function WorkspacePanel({
   sandboxData,
   onSandboxData,
   sessionId,
+  turnBusy = false,
 }: {
   readonly className?: string;
   readonly files: readonly GenerationFile[];
   readonly sandboxData: SandboxData | null;
   readonly onSandboxData: (data: SandboxData | null) => void;
   readonly sessionId?: string;
+  /** True while the agent is working; the falling edge means "edits are done". */
+  readonly turnBusy?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("preview");
   // Only user intent lives in state. Selection / folder open state are derived from `files`
@@ -128,8 +131,8 @@ export function WorkspacePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [iframeKey, setIframeKey] = useState(0);
+  const [syncing, setSyncing] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const previousFilesSignatureRef = useRef<string>("");
 
   const tree = useMemo(() => buildFileTree([...files]), [files]);
   const selected =
@@ -146,21 +149,63 @@ export function WorkspacePanel({
     if (isGenerating) setActiveTab("generation");
   }
 
-  // Soft-reload iframe when generated/edited files change so HMR misses still show up.
+  // Brings the preview in line with the files on disk and fully reloads the iframe. Used when a
+  // turn ends, when the page loads against a stopped sandbox, and by the Refresh button. Edits
+  // never depend on HMR (its websocket can stall behind the sandbox proxy, and static pages have
+  // none), and processes do not survive a sandbox stop, so the server side revives them first.
+  const syncInFlightRef = useRef(false);
+  const syncPendingRef = useRef(false);
+  const syncPreview = useCallback(async (): Promise<string | undefined> => {
+    if (!sessionId) return undefined;
+    if (syncInFlightRef.current) {
+      syncPendingRef.current = true;
+      return undefined;
+    }
+    syncInFlightRef.current = true;
+    setSyncing(true);
+    let action: string | undefined;
+    try {
+      const response = await fetch("/api/preview/refresh", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+      });
+      const payload = (await response.json()) as {
+        action?: string;
+        sandboxId?: string;
+        url?: string;
+        error?: string;
+      };
+      action = payload.action;
+      if ((action === "reloaded" || action === "relaunched") && payload.sandboxId && payload.url) {
+        onSandboxData({ sandboxId: payload.sandboxId, url: payload.url });
+        setIframeKey((key) => key + 1);
+        setError(undefined);
+      } else if (action === "failed") {
+        setError(payload.error || "Failed to refresh preview");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Failed to refresh preview");
+    } finally {
+      syncInFlightRef.current = false;
+      setSyncing(false);
+    }
+    if (syncPendingRef.current) {
+      syncPendingRef.current = false;
+      void syncPreview();
+    }
+    return action;
+  }, [onSandboxData, sessionId]);
+
+  // Turn finished (busy -> idle): the agent is done editing, so refresh once.
+  const wasBusyRef = useRef(turnBusy);
+  const hasSandboxData = Boolean(sandboxData);
+  const hasFiles = files.length > 0;
   useEffect(() => {
-    const signature = files
-      .filter((file) => file.completed)
-      .map((file) => `${file.path}:${file.content.length}`)
-      .join("|");
-    if (!sandboxData?.url || !signature || signature === previousFilesSignatureRef.current) {
-      previousFilesSignatureRef.current = signature;
-      return;
-    }
-    if (previousFilesSignatureRef.current) {
-      setIframeKey((key) => key + 1);
-    }
-    previousFilesSignatureRef.current = signature;
-  }, [files, sandboxData?.url]);
+    const wasBusy = wasBusyRef.current;
+    wasBusyRef.current = turnBusy;
+    if (wasBusy && !turnBusy && (hasSandboxData || hasFiles)) void syncPreview();
+  }, [turnBusy, hasSandboxData, hasFiles, syncPreview]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -172,11 +217,17 @@ export function WorkspacePanel({
         );
         const payload = (await response.json()) as {
           active?: boolean;
+          enabled?: boolean;
           sandboxId?: string | null;
           url?: string | null;
         };
-        if (cancelled || !payload.active || !payload.sandboxId || !payload.url) return;
-        onSandboxData({ sandboxId: payload.sandboxId, url: payload.url });
+        if (cancelled) return;
+        if (payload.active && payload.sandboxId && payload.url) {
+          onSandboxData({ sandboxId: payload.sandboxId, url: payload.url });
+        } else if (payload.enabled) {
+          // The user had a preview running, but the sandbox restarted and its processes are gone.
+          void syncPreview();
+        }
       } catch {
         // ignore
       }
@@ -184,7 +235,7 @@ export function WorkspacePanel({
     return () => {
       cancelled = true;
     };
-  }, [onSandboxData, sessionId]);
+  }, [onSandboxData, sessionId, syncPreview]);
 
   const createPreview = useCallback(async () => {
     if (!sessionId) {
@@ -234,12 +285,12 @@ export function WorkspacePanel({
     }
   }, [onSandboxData, sessionId]);
 
-  const refreshIframe = useCallback(() => {
-    // Manual reload only — normal code apply relies on Vite HMR like open-lovable.
-    // Bust cache with ?t= so the iframe fully reloads the sandbox URL.
+  const refreshIframe = useCallback(async () => {
     if (!sandboxData?.url) return;
-    setIframeKey((key) => key + 1);
-  }, [sandboxData?.url]);
+    // Server-side sync first (revives a dead dev server); fall back to a plain reload.
+    const action = await syncPreview();
+    if (action !== "reloaded" && action !== "relaunched") setIframeKey((key) => key + 1);
+  }, [sandboxData?.url, syncPreview]);
 
   const iframeSrc = useMemo(() => {
     if (!sandboxData?.url) return undefined;
@@ -256,8 +307,8 @@ export function WorkspacePanel({
             <Code2Icon className="size-6 text-muted-foreground" />
             <p className="text-sm font-medium">Code</p>
             <p className="max-w-sm text-xs text-muted-foreground">
-              Shows write_file / edit_file outputs from this chat. Preview runs Vite in the same Eve
-              session sandbox those tools already write to.
+              Shows write_file / edit_file outputs from this chat. Preview runs the project in the
+              same Eve session sandbox those tools already write to.
             </p>
           </div>
         );
@@ -357,7 +408,7 @@ export function WorkspacePanel({
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-zinc-950/70">
             <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
               <LoaderCircleIcon className="size-4 animate-spin" />
-              Starting Vite in session sandbox…
+              Starting preview in session sandbox…
             </div>
           </div>
         )}
@@ -375,8 +426,9 @@ export function WorkspacePanel({
             <EyeIcon className="size-6 text-muted-foreground" />
             <p className="text-sm font-medium">Preview</p>
             <p className="max-w-sm text-xs text-muted-foreground">
-              Starts Vite inside the Eve session sandbox (same FS as write_file / edit_file). After
-              the agent has written app files, start preview and HMR will pick up later edits.
+              Runs the project inside the Eve session sandbox (same FS as write_file / edit_file):
+              its dev server when it has one, otherwise the static page. The preview reloads
+              automatically when the agent finishes a turn.
             </p>
             <Button
               disabled={busy || !sessionId}
@@ -445,8 +497,8 @@ export function WorkspacePanel({
             ) : null}
             {sandboxData ? (
               <>
-                <IconButton label="Refresh preview" onClick={refreshIframe}>
-                  <RefreshCwIcon className="size-3.5" />
+                <IconButton disabled={syncing} label="Refresh preview" onClick={() => void refreshIframe()}>
+                  <RefreshCwIcon className={cn("size-3.5", syncing && "animate-spin")} />
                 </IconButton>
                 <IconButton href={sandboxData.url} label="Open in new tab">
                   <ExternalLinkIcon className="size-3.5" />

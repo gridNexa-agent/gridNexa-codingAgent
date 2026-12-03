@@ -15,7 +15,8 @@ export const environment = VercelSandbox.environment({
   },
 });
 
-// Expose Vite port so apps/web Preview can iframe the same Eve session sandbox.
+// Public preview port (apps/web previewConfig.gatewayPort): owned by the preview gateway, which
+// serves static files or proxies to the project's own dev server. Keep in sync with that config.
 export default defineSandbox(() =>
   environment.open({
     ports: [5173],

@@ -30,6 +30,7 @@ export async function POST(request: Request) {
       url: preview.url,
       sessionId,
       appRoot: preview.appRoot,
+      mode: preview.mode,
       provider: "vercel",
       message: `Preview attached to Eve session sandbox at ${preview.appRoot}`,
     });
