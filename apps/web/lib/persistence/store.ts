@@ -121,6 +121,75 @@ export async function renameRepositoryBeforeProvision(
   });
 }
 
+export type LinkRepositoryResult =
+  | { ok: true; projectId: string }
+  | {
+      ok: false;
+      reason: "not_found" | "already_provisioned" | "provisioning_in_progress" | "repository_in_use";
+    };
+
+/**
+ * GitHub BYO: points a session's project at a repository the user owns. Only allowed until the
+ * project is provisioned (nothing pushed, no provisioning run alive); a provisioned project is
+ * never silently moved. Linking again before then (e.g. picking another repository) is fine. The repository must be empty: the first commit is a
+ * plain push of the sandbox workspace. `sessions.user_id` fences the caller to its own project.
+ */
+export async function linkProjectRepository(input: {
+  sessionId: string;
+  userId: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  htmlUrl: string;
+  cloneUrl: string;
+  visibility: "private" | "public";
+}): Promise<LinkRepositoryResult> {
+  const sql = getSql();
+  return sql.begin(async (tx) => {
+    const [row] = await tx<
+      {
+        project_id: string;
+        provision_status: "pending" | "ready" | "error";
+        run: string | null;
+      }[]
+    >`
+      select r.project_id, r.provision_status, r.provision_workflow_run_id as run
+      from public.sessions s
+      join public.project_repositories r on r.project_id = s.project_id
+      where s.eve_session_id = ${input.sessionId} and s.user_id = ${input.userId}
+      for update of r`;
+    if (!row) return { ok: false as const, reason: "not_found" as const };
+
+    if (row.provision_status === "ready") {
+      return { ok: false as const, reason: "already_provisioned" as const };
+    }
+    // A pending project with a run id is being provisioned right now; an errored one is idle.
+    if (row.provision_status === "pending" && row.run) {
+      return { ok: false as const, reason: "provisioning_in_progress" as const };
+    }
+
+    try {
+      // Savepoint: a unique violation must not abort the whole transaction state.
+      await tx.savepoint(async (sp) => {
+        await sp`
+          update public.project_repositories
+          set github_owner = ${input.owner}, github_repo = ${input.repo},
+              default_branch = ${input.branch}, visibility = ${input.visibility},
+              html_url = ${input.htmlUrl}, clone_url = ${input.cloneUrl},
+              provision_status = 'pending', provision_error = null,
+              provision_workflow_run_id = null
+          where project_id = ${row.project_id}`;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") {
+        return { ok: false as const, reason: "repository_in_use" as const };
+      }
+      throw error;
+    }
+    return { ok: true as const, projectId: row.project_id };
+  });
+}
+
 export async function setProvisionRunId(projectId: string, runId: string): Promise<void> {
   await getSql()`
     update public.project_repositories

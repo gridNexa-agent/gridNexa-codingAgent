@@ -19,7 +19,7 @@ import {
   PlusIcon,
   SquareIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Conversation,
   ConversationContent,
@@ -59,6 +59,16 @@ export function AgentChat({
   const [hasInputText, setHasInputText] = useState(false);
   // Workspace/preview panel is opt-in. Do not open a sandbox just because chat loaded.
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  // Returning from GitHub connection lands on `?workspace=git`: open the Git tab once, then drop the param.
+  const [workspaceTab, setWorkspaceTab] = useState<"preview" | "git">("preview");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("workspace") !== "git") return;
+    setWorkspaceTab("git");
+    setWorkspaceOpen(true);
+    url.searchParams.delete("workspace");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+  }, []);
   const [sandboxData, setSandboxData] = useState<SandboxData | null>(null);
   const hasSubmittedMessage = useRef(false);
   const replaceSessionRoute = (nextSessionId: string) => {
@@ -276,6 +286,7 @@ export function AgentChat({
           files={generationFiles}
           onSandboxData={handleSandboxData}
           sandboxData={sandboxData}
+          initialTab={workspaceTab}
           sessionId={activeSessionId}
           turnBusy={isBusy}
         />

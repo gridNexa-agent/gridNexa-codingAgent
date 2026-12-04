@@ -114,6 +114,7 @@ export function WorkspacePanel({
   onSandboxData,
   sessionId,
   turnBusy = false,
+  initialTab = "preview",
 }: {
   readonly className?: string;
   readonly files: readonly GenerationFile[];
@@ -122,8 +123,9 @@ export function WorkspacePanel({
   readonly sessionId?: string;
   /** True while the agent is working; the falling edge means "edits are done". */
   readonly turnBusy?: boolean;
+  readonly initialTab?: WorkspaceTab;
 }) {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("preview");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   // Only user intent lives in state. Selection / folder open state are derived from `files`
   // during render: `files` changes on every streamed token, and syncing it via
   // effect + setState makes each (sync-lane) store update schedule another update, so a burst

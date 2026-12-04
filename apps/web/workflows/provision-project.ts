@@ -15,7 +15,12 @@
 import { FatalError, getStepMetadata } from "workflow";
 
 import { errorMessage, rethrowForWorkflow } from "../lib/persistence/errors";
-import { ensureOrgRepo, getGithubToken } from "../lib/persistence/github";
+import {
+  ensureOrgRepo,
+  getExistingRepo,
+  getProjectGithubToken,
+  isByoOwner,
+} from "../lib/persistence/github";
 import {
   getPendingSyncTasks,
   getProvisionState,
@@ -73,15 +78,21 @@ async function ensureRepositoryStep(input: ProvisionProjectInput): Promise<Repos
       return { htmlUrl: state.htmlUrl, cloneUrl: state.cloneUrl, branch: state.branch };
     }
 
-    const token = await getGithubToken({ forceRefresh: getStepMetadata().attempt > 1 });
+    const token = await getProjectGithubToken(
+      { projectId: input.projectId, owner: state.owner },
+      { forceRefresh: getStepMetadata().attempt > 1 },
+    );
+    // BYO: the user's own, already existing repository (linked beforehand). Platform org:
     // ensureOrgRepo looks the name up first and only creates when absent; the UNIQUE
     // (github_owner, github_repo) constraint is the DB-side backstop.
-    const repo = await ensureOrgRepo(token, {
-      owner: state.owner,
-      repo: state.repo,
-      visibility: state.visibility,
-      description: `GridNexa project: ${state.title}`.slice(0, 300),
-    });
+    const repo = isByoOwner(state.owner)
+      ? await getExistingRepo(token, { owner: state.owner, repo: state.repo })
+      : await ensureOrgRepo(token, {
+          owner: state.owner,
+          repo: state.repo,
+          visibility: state.visibility,
+          description: `GridNexa project: ${state.title}`.slice(0, 300),
+        });
     await saveRepositoryFacts({
       projectId: input.projectId,
       htmlUrl: repo.htmlUrl,
@@ -117,7 +128,11 @@ async function seedInitialCommitStep(
       title: state.title,
       // One ended turn -> its message names the commit; several -> the generic initial message.
       message: pending.length === 1 ? pending[0].commitMessage : null,
-      getToken: () => getGithubToken({ forceRefresh: getStepMetadata().attempt > 1 }),
+      getToken: () =>
+        getProjectGithubToken(
+          { projectId: input.projectId, owner: state.owner },
+          { forceRefresh: getStepMetadata().attempt > 1 },
+        ),
     });
     if (pending.length > 0) {
       await linkPendingTasksToSeed({
