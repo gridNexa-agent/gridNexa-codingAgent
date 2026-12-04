@@ -177,23 +177,72 @@ export async function connectEveSessionSandbox(sessionId: string): Promise<{
   }
 }
 
-/** First directory (workspace root, then one level down) holding a package.json or an .html page. */
+/** How deep below the workspace root a previewable project may live (e.g. todo-app/frontend). */
+const APP_ROOT_SEARCH_DEPTH = 4;
+
+/** Directory names that usually hold the browser-facing app in a multi-package repo. */
+const FRONTEND_DIR_HINT = /^(front-?end|web|client|ui|app|site|www|admin|packages?)$/i;
+
+function dirnameOf(path: string): string {
+  const index = path.lastIndexOf("/");
+  return index <= 0 ? "/" : path.slice(0, index);
+}
+
+function depthBelowRoot(dir: string): number {
+  if (dir === WORKSPACE_ROOT) return 0;
+  return dir.slice(WORKSPACE_ROOT.length + 1).split("/").length;
+}
+
+/**
+ * Picks the directory to preview. Projects are not always at the workspace root: a full-stack
+ * repo often looks like `todo-app/frontend` + `todo-app/backend`, so we search several levels deep.
+ *
+ *   1. a directory whose package.json declares `dev` / `start` (shallowest; frontend-looking names first)
+ *   2. a directory holding a finished-looking .html page (shallowest)
+ *   3. the workspace root
+ *
+ * Build output (dist/build/out), dependencies, VCS and dot directories are never candidates —
+ * they are looked at later, relative to the chosen root.
+ */
 async function resolveAppRoot(sandbox: Sandbox): Promise<string> {
-  const probe = await sh(
+  const listing = await sh(
     sandbox,
     [
-      'has_project() { [ -f "$1/package.json" ] || ls "$1"/*.html >/dev/null 2>&1; }',
-      `if has_project ${WORKSPACE_ROOT}; then echo ${WORKSPACE_ROOT}; exit 0; fi`,
-      `for dir in ${WORKSPACE_ROOT}/*/; do`,
-      '  name=$(basename "$dir")',
-      '  case "$name" in node_modules|.*) continue ;; esac',
-      '  if has_project "${dir%/}"; then echo "${dir%/}"; exit 0; fi',
-      "done",
-      `echo ${WORKSPACE_ROOT}`,
+      `find "$1" -maxdepth ${APP_ROOT_SEARCH_DEPTH + 1} \\`,
+      "  \\( -name node_modules -o -name target -o -name dist -o -name build -o -name out -o -name '.*' \\) -prune -o \\",
+      "  -type f \\( -name package.json -o -name '*.html' -o -name '*.htm' \\) -print 2>/dev/null | head -n 400",
     ].join("\n"),
+    "/",
+    WORKSPACE_ROOT,
   );
-  const root = probe.stdout.trim().split("\n").filter(Boolean).at(-1) ?? WORKSPACE_ROOT;
-  return root.startsWith("/") ? root : WORKSPACE_ROOT;
+
+  const packageDirs = new Set<string>();
+  const htmlDirs = new Set<string>();
+  for (const line of listing.stdout.split("\n")) {
+    const path = line.trim();
+    if (!path.startsWith(`${WORKSPACE_ROOT}/`)) continue;
+    const dir = dirnameOf(path);
+    if (depthBelowRoot(dir) > APP_ROOT_SEARCH_DEPTH) continue;
+    if (path.endsWith("/package.json")) packageDirs.add(dir);
+    else htmlDirs.add(dir);
+  }
+
+  const byProximity = (left: string, right: string) => {
+    const depth = depthBelowRoot(left) - depthBelowRoot(right);
+    if (depth !== 0) return depth;
+    const hint =
+      Number(FRONTEND_DIR_HINT.test(right.split("/").at(-1) ?? "")) -
+      Number(FRONTEND_DIR_HINT.test(left.split("/").at(-1) ?? ""));
+    return hint !== 0 ? hint : left.localeCompare(right);
+  };
+
+  for (const dir of [...packageDirs].sort(byProximity)) {
+    const source = await readText(sandbox, `${dir}/package.json`);
+    if (source && readPackageInfo(source)?.devScript) return dir;
+  }
+
+  const [html] = [...htmlDirs].sort(byProximity);
+  return html ?? WORKSPACE_ROOT;
 }
 
 // ---------------------------------------------------------------------------
