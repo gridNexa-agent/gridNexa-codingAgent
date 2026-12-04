@@ -115,6 +115,18 @@ export function AgentChat({
     setSandboxData(data);
   }, []);
 
+  // Open the workspace by itself once the agent starts producing files (write_file / edit_file),
+  // i.e. the same signal as the code tools. Plain Q&A never produces files, so it stays closed.
+  // Only a live turn opens it (not history loaded with an old session), and only once: after the
+  // user closes the panel it stays closed.
+  const autoOpenedWorkspaceRef = useRef(false);
+  const hasGenerationFiles = generationFiles.length > 0;
+  useEffect(() => {
+    if (autoOpenedWorkspaceRef.current || !isBusy || !hasGenerationFiles) return;
+    autoOpenedWorkspaceRef.current = true;
+    setWorkspaceOpen(true);
+  }, [isBusy, hasGenerationFiles]);
+
   // A turn waiting on a person is open while the store is idle; it still takes steering and Stop.
   const turnOpen = activeTurn(agent.view) !== undefined;
   const isResuming = agent.status === "resuming";
