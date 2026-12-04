@@ -54,6 +54,8 @@ export async function ensureProjectForSession(input: {
   sessionId: string;
   title: string;
   externalKey?: string;
+  /** Repository owner for the new rows; defaults to the platform org (GITHUB_ORG). GitHub BYO passes the user's login. */
+  owner?: string;
   nameHint?: string | null;
   /** Default true. */
   provision?: boolean;
@@ -69,7 +71,7 @@ export async function ensureProjectForSession(input: {
     created = await createProjectWithSession({
       externalKey: input.externalKey?.trim() || "local-dev",
       title: input.title,
-      owner: githubOrg(),
+      owner: input.owner ?? githubOrg(),
       sessionId: input.sessionId,
       sandboxName: sessionSandboxName(input.sessionId),
       nameHint: input.nameHint,

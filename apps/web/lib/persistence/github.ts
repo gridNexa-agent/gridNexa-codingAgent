@@ -5,6 +5,8 @@ import {
   getToken,
 } from "@vercel/connect";
 
+import { GithubAppError, getInstallationAccessToken } from "../github-app/app-client";
+import { readInstallationBindingForProject } from "../github-app/installation-store";
 import { PersistenceError } from "./errors";
 
 const GITHUB_API = "https://api.github.com";
@@ -18,6 +20,49 @@ export function githubOrg(): string {
   const org = process.env.GITHUB_ORG?.trim();
   if (!org) throw new PersistenceError("GITHUB_ORG is not configured.", "fatal");
   return org;
+}
+
+/**
+ * True when a project repository lives outside the platform org, i.e. in the user's own GitHub
+ * account (GitHub BYO). Such repositories are reached through the user's App installation.
+ */
+export function isByoOwner(owner: string): boolean {
+  const org = process.env.GITHUB_ORG?.trim();
+  return !org || owner.toLowerCase() !== org.toLowerCase();
+}
+
+/**
+ * Token for a project's repository. Platform-org repositories use the Vercel Connect app token;
+ * BYO repositories use a short-lived installation token of the owning user's GitHub App
+ * installation (minted fresh on every call, never stored).
+ */
+export async function getProjectGithubToken(
+  project: { projectId: string; owner: string },
+  options: { forceRefresh?: boolean } = {},
+): Promise<string> {
+  if (!isByoOwner(project.owner)) return getGithubToken(options);
+
+  const binding = await readInstallationBindingForProject(project.projectId);
+  if (!binding) {
+    throw new PersistenceError(
+      `Project repository ${project.owner} belongs to a user GitHub account, but that user has no GitHub App installation. Reconnect GitHub and retry.`,
+      "fatal",
+    );
+  }
+  try {
+    return await getInstallationAccessToken(binding.installationId);
+  } catch (error) {
+    if (error instanceof GithubAppError && [401, 403, 404, 422].includes(error.status)) {
+      throw new PersistenceError(
+        `GitHub App installation ${binding.installationId} cannot issue a token (uninstalled, suspended or lost access): ${error.message}`,
+        "fatal",
+      );
+    }
+    throw new PersistenceError(
+      `GitHub installation token request failed: ${error instanceof Error ? error.message : String(error)}`,
+      "retryable",
+    );
+  }
 }
 
 /**
@@ -139,4 +184,23 @@ export async function ensureOrgRepo(
     if (raced.ok) return toRepo((await raced.json()) as RepoPayload);
   }
   throw await failure(created, `create repository ${input.repo}`);
+}
+
+/**
+ * BYO: the user created (and selected) the repository themselves, so it must already exist and be
+ * reachable through their installation; nothing is created on their behalf.
+ */
+export async function getExistingRepo(
+  token: string,
+  input: { owner: string; repo: string },
+): Promise<GithubRepo> {
+  const response = await githubFetch(token, "GET", `/repos/${input.owner}/${input.repo}`);
+  if (response.ok) return toRepo((await response.json()) as RepoPayload);
+  if (response.status === 404) {
+    throw new PersistenceError(
+      `Repository ${input.owner}/${input.repo} was not found or the GitHub App installation can no longer access it.`,
+      "fatal",
+    );
+  }
+  throw await failure(response, `read repository ${input.repo}`);
 }
