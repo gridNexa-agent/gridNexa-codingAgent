@@ -25,7 +25,7 @@ import {
   isProvisionBlockedMessage,
   rethrowForWorkflow,
 } from "../lib/persistence/errors";
-import { getGithubToken } from "../lib/persistence/github";
+import { getProjectGithubToken } from "../lib/persistence/github";
 import {
   claimSyncTask,
   finalizeExhausted,
@@ -161,7 +161,12 @@ async function requireReadyContext(sessionId: string): Promise<ReadyContext> {
   return { ...context, cloneUrl: context.cloneUrl };
 }
 
-const tokenGetter = () => getGithubToken({ forceRefresh: getStepMetadata().attempt > 1 });
+/** Platform-org repositories use the app token; BYO repositories the owner's installation token. */
+const tokenGetter = (context: Pick<SyncContext, "projectId" | "owner">) => () =>
+  getProjectGithubToken(
+    { projectId: context.projectId, owner: context.owner },
+    { forceRefresh: getStepMetadata().attempt > 1 },
+  );
 
 // ---------------------------------------------------------------------------
 // Step 2
@@ -177,7 +182,7 @@ async function attachSandboxStep(input: SyncTurnInput): Promise<"attached" | "re
       await hydrateWorkspace(sandbox, {
         cloneUrl: context.cloneUrl,
         branch: context.branch,
-        getToken: tokenGetter,
+        getToken: tokenGetter(context),
       });
     }
     return state;
@@ -212,7 +217,7 @@ async function commitStep(
       branch: context.branch,
       message,
       remoteHeadSha: context.headSha,
-      getToken: tokenGetter,
+      getToken: tokenGetter(context),
     });
     if (result.kind === "commit") {
       // Also covers the half-success case: HEAD != remote head but no recorded credential.
@@ -251,7 +256,7 @@ async function pushStep(input: SyncTurnInput, sha: string): Promise<string> {
     const context = await requireReadyContext(input.sessionId);
     const task = await getSyncTask(input.sessionId, input.turnId);
     const sandbox = await attachSandbox(input.sessionId);
-    const token = await tokenGetter();
+    const token = await tokenGetter(context)();
     return await pushCommit(sandbox, {
       sha,
       branch: context.branch,

@@ -19,7 +19,7 @@ import {
   PlusIcon,
   SquareIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Conversation,
   ConversationContent,
@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { extractGenerationFiles } from "@/lib/workspace/extract-generation-files";
 import type { SandboxData } from "@/lib/workspace/types";
 import { AgentMessage } from "./agent-message";
+import { ChatHistory } from "./chat-history";
 import { WEB_CHAT_AGENT } from "@/app/eve-agent";
 
 const DEFAULT_AGENT_NAME = "eve-agent";
@@ -58,6 +59,16 @@ export function AgentChat({
   const [hasInputText, setHasInputText] = useState(false);
   // Workspace/preview panel is opt-in. Do not open a sandbox just because chat loaded.
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  // Returning from GitHub connection lands on `?workspace=git`: open the Git tab once, then drop the param.
+  const [workspaceTab, setWorkspaceTab] = useState<"preview" | "git">("preview");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("workspace") !== "git") return;
+    setWorkspaceTab("git");
+    setWorkspaceOpen(true);
+    url.searchParams.delete("workspace");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+  }, []);
   const [sandboxData, setSandboxData] = useState<SandboxData | null>(null);
   const hasSubmittedMessage = useRef(false);
   const replaceSessionRoute = (nextSessionId: string) => {
@@ -103,6 +114,18 @@ export function AgentChat({
   const handleSandboxData = useCallback((data: SandboxData | null) => {
     setSandboxData(data);
   }, []);
+
+  // Open the workspace by itself once the agent starts producing files (write_file / edit_file),
+  // i.e. the same signal as the code tools. Plain Q&A never produces files, so it stays closed.
+  // Only a live turn opens it (not history loaded with an old session), and only once: after the
+  // user closes the panel it stays closed.
+  const autoOpenedWorkspaceRef = useRef(false);
+  const hasGenerationFiles = generationFiles.length > 0;
+  useEffect(() => {
+    if (autoOpenedWorkspaceRef.current || !isBusy || !hasGenerationFiles) return;
+    autoOpenedWorkspaceRef.current = true;
+    setWorkspaceOpen(true);
+  }, [isBusy, hasGenerationFiles]);
 
   // A turn waiting on a person is open while the store is idle; it still takes steering and Stop.
   const turnOpen = activeTurn(agent.view) !== undefined;
@@ -196,6 +219,7 @@ export function AgentChat({
 
   return (
     <main className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <ChatHistory activeSessionId={activeSessionId} busy={isBusy} />
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col overflow-hidden",
@@ -219,7 +243,7 @@ export function AgentChat({
                 : `eve:web-chat-scroll:${activeSessionId}`
             }
           >
-            <ConversationTopFade className="top-12" />
+            <ConversationTopFade />
             <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 pt-4 pb-36 sm:px-6">
               {agent.messages.map((message) =>
                 showPendingThinking &&
@@ -274,6 +298,7 @@ export function AgentChat({
           files={generationFiles}
           onSandboxData={handleSandboxData}
           sandboxData={sandboxData}
+          initialTab={workspaceTab}
           sessionId={activeSessionId}
           turnBusy={isBusy}
         />

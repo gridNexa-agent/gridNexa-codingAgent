@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { GithubConnect } from "@/components/github-connect";
 import { cn } from "@/lib/utils";
 
 type Commit = {
@@ -74,6 +75,8 @@ export function GitLogPanel({ sessionId }: { readonly sessionId?: string }) {
   const [log, setLog] = useState<GitLog | null>(null);
   const [error, setError] = useState<string>();
 
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
@@ -101,7 +104,7 @@ export function GitLogPanel({ sessionId }: { readonly sessionId?: string }) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [sessionId]);
+  }, [sessionId, reloadKey]);
 
   if (!sessionId) {
     return (
@@ -135,6 +138,10 @@ export function GitLogPanel({ sessionId }: { readonly sessionId?: string }) {
         )}
         <span className="ml-auto tabular-nums text-muted-foreground">{commits.length} 次提交</span>
       </div>
+
+      {log && !repository?.htmlUrl ? (
+        <GithubConnect onLinked={() => setReloadKey((key) => key + 1)} sessionId={sessionId} />
+      ) : null}
 
       {log?.unrecoverable || log?.syncStatus === "error" ? (
         <div className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
