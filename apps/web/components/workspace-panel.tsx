@@ -201,16 +201,6 @@ export function WorkspacePanel({
     return action;
   }, [onSandboxData, sessionId]);
 
-  // Turn finished (busy -> idle): the agent is done editing, so refresh once.
-  const wasBusyRef = useRef(turnBusy);
-  const hasSandboxData = Boolean(sandboxData);
-  const hasFiles = files.length > 0;
-  useEffect(() => {
-    const wasBusy = wasBusyRef.current;
-    wasBusyRef.current = turnBusy;
-    if (wasBusy && !turnBusy && (hasSandboxData || hasFiles)) void syncPreview();
-  }, [turnBusy, hasSandboxData, hasFiles, syncPreview]);
-
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
@@ -241,10 +231,10 @@ export function WorkspacePanel({
     };
   }, [onSandboxData, sessionId, syncPreview]);
 
-  const createPreview = useCallback(async () => {
+  const createPreview = useCallback(async (): Promise<boolean> => {
     if (!sessionId) {
       setError("Send a message first so a chat session exists, then start preview.");
-      return;
+      return false;
     }
     setBusy(true);
     setError(undefined);
@@ -265,14 +255,40 @@ export function WorkspacePanel({
       onSandboxData({ sandboxId: payload.sandboxId, url: payload.url });
       setActiveTab("preview");
       setIframeKey((key) => key + 1);
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Preview create failed");
+      return false;
     } finally {
       setBusy(false);
     }
   }, [onSandboxData, sessionId]);
 
+  // Set once a preview has been auto-started, or the user stopped one: never auto-start again.
+  const autoStartDoneRef = useRef(false);
+
+  // Turn finished (busy -> idle): the agent is done editing.
+  //  - preview already exists: refresh it once
+  //  - no preview yet, but the turn produced files: start it automatically (once per session).
+  //    A project that is not previewable yet fails quietly into `error` and is retried next turn.
+  const wasBusyRef = useRef(turnBusy);
+  const hasSandboxData = Boolean(sandboxData);
+  const hasFiles = files.length > 0;
+  useEffect(() => {
+    const wasBusy = wasBusyRef.current;
+    wasBusyRef.current = turnBusy;
+    if (!wasBusy || turnBusy) return;
+    if (hasSandboxData) {
+      void syncPreview();
+    } else if (hasFiles && !autoStartDoneRef.current && !busy) {
+      void createPreview().then((started) => {
+        if (started) autoStartDoneRef.current = true;
+      });
+    }
+  }, [turnBusy, hasSandboxData, hasFiles, busy, syncPreview, createPreview]);
+
   const killPreview = useCallback(async () => {
+    autoStartDoneRef.current = true;
     setBusy(true);
     setError(undefined);
     try {
