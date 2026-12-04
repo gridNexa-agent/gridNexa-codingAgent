@@ -231,7 +231,7 @@ export function AgentChat({
                 : `eve:web-chat-scroll:${activeSessionId}`
             }
           >
-            <ConversationTopFade className="top-12" />
+            <ConversationTopFade />
             <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 pt-4 pb-36 sm:px-6">
               {agent.messages.map((message) =>
                 showPendingThinking &&
