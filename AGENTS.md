@@ -63,7 +63,7 @@ A setup may report `eve link` as a prerequisite; run it, then retry the continua
 There are two environments. Do not mix them up.
 
 - **Production (Vercel):** the app is deployed to Vercel with its built-in Supabase database. Connection settings come from Vercel project environment variables (for example `POSTGRES_URL_NON_POOLING`, the direct connection, and `POSTGRES_URL`, the pooled one). Read them with `vercel env pull <file> --environment=production --yes`, use the file, and delete it right away. Never print these values or commit them.
-- **Local:** `pnpm dev:web` and `pnpm dev` use the local Supabase stack in Docker. Its database container is `supabase_db_gridnexa-codingagent`, and `DB_*` in `.env.local` and `apps/web/.env.local` point at it. `pnpm db:up` / `pnpm db:down` start and stop the stack; `pnpm db:psql` opens a shell in the container.
+- **Local:** `pnpm dev:web` and `pnpm dev` use the local Supabase stack in Docker. Its database container is `supabase_db_gridnexa-codingagent`, and `DB_*` in the root `.env.local` (the only local env file; `dev:web` loads it via `scripts/next-with-root-env.mjs`) points at it. `pnpm db:up` / `pnpm db:down` start and stop the stack; `pnpm db:psql` opens a shell in the container.
 
 Schema lives in `supabase/migrations/*.sql`, named `<timestamp>_<name>.sql`. Nothing in the repo applies them automatically. Apply each new file to both databases yourself, in timestamp order.
 
